@@ -166,6 +166,22 @@
                     <p class="text-sm text-gray-500 uppercase tracking-widest font-semibold mb-1">Total Votes Cast</p>
                     <p id="total-votes" class="text-3xl font-light text-gray-800">0</p>
                 </div>
+
+                <div class="mt-8 bg-gradient-to-r from-indigo-50 to-purple-50 rounded-2xl p-6 border border-indigo-100 shadow-inner relative overflow-hidden">
+                    <div class="absolute top-0 right-0 -mt-4 -mr-4 text-indigo-200 opacity-40">
+                        <i class="fas fa-robot text-8xl"></i>
+                    </div>
+                    <div class="relative z-10">
+                        <div class="flex items-center gap-2 mb-3">
+                            <i class="fas fa-sparkles text-indigo-500 animate-pulse"></i>
+                            <h3 class="font-bold text-indigo-900 text-sm uppercase tracking-wider">Live AI Commentary</h3>
+                        </div>
+                        <p id="ai-content" class="text-indigo-800 italic leading-relaxed text-sm font-medium transition-opacity duration-300">
+                            Waiting for votes to analyze...
+                        </p>
+                    </div>
+                </div>
+
             </div>
         </section>
 
@@ -306,6 +322,49 @@
             }
         };
 
+        let lastAnalyzedVotes = "";
+
+        async function fetchAIAnalysis(juanVotes, pedroVotes) {
+            const currentVotesStr = `${juanVotes}-${pedroVotes}`;
+            // Prevent duplicate API calls for the exact same data
+            if (lastAnalyzedVotes === currentVotesStr) return; 
+            lastAnalyzedVotes = currentVotesStr;
+
+            const aiContainer = document.getElementById('ai-content');
+            if (!aiContainer) return;
+            
+            aiContainer.innerHTML = '<span class="animate-pulse">🤖 Analyzing the latest numbers...</span>';
+
+            const prompt = `The current student council election results are: Juan has ${juanVotes} votes and Pedro has ${pedroVotes} votes. Give a very brief (1-2 sentences), fun, and engaging commentary on the current state of the race like a sports announcer or political pundit.`;
+            
+            try {
+                // The API key is automatically injected by the environment
+                const apiKey = ""; 
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+                
+                const payload = {
+                    contents: [{ parts: [{ text: prompt }] }],
+                    systemInstruction: { parts: [{ text: "You are a fun and engaging student election commentator. Keep responses to maximum 2 sentences. Be neutral but enthusiastic." }] }
+                };
+
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                
+                const result = await response.json();
+                if (result.candidates && result.candidates.length > 0 && result.candidates[0].content && result.candidates[0].content.parts.length > 0) {
+                    aiContainer.innerText = `"${result.candidates[0].content.parts[0].text}"`;
+                } else {
+                    aiContainer.innerText = "The race is heating up! Stay tuned for more updates.";
+                }
+            } catch (error) {
+                console.error("AI Analysis failed:", error);
+                aiContainer.innerText = "The race is incredibly tight! (Live commentary temporarily unavailable)";
+            }
+        }
+
         function showResults() {
             document.getElementById('voting-section').classList.add('hidden');
             const resultsSection = document.getElementById('results-section');
@@ -333,6 +392,11 @@
                 if(juanBar) juanBar.style.width = `${juanPercent}%`;
                 if(pedroBar) pedroBar.style.width = `${pedroPercent}%`;
             }, 50);
+
+            // Fetch AI analysis whenever results update (only if user has voted and can see the screen)
+            if (hasVoted && total > 0) {
+                fetchAIAnalysis(votesData.Juan, votesData.Pedro);
+            }
         }
 
         function animateValue(id, start, end, duration, suffix = "") {
